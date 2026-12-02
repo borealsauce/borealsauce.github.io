@@ -1,7 +1,8 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Boreal Hub</title>
 <style>body{margin:0;background:#0f1115;color:#e6e8ee;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
 #gate{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px}
-input,button{font-size:18px;padding:12px 16px;border-radius:10px;border:1px solid #333;background:#1a1d24;color:#fff}button{background:#3b82f6;border:0;cursor:pointer}
+#gate input,#gate button{font-size:18px;padding:12px 16px;border-radius:10px;border:1px solid #333;background:#1a1d24;color:#fff}
+#gate button{background:#3b82f6;border:0;cursor:pointer}
 #err{color:#f87171;min-height:1em}#app{display:none;max-width:1100px;margin:auto;padding:24px 16px}h1{margin:0 0 8px}h2{color:#9aa3b2;font-size:15px;text-transform:uppercase;letter-spacing:1px;margin:28px 0 12px}
 h2 .hint{font-weight:400;letter-spacing:0;text-transform:none;color:#6b7280;margin-left:8px;font-size:13px}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}a.c{display:block;padding:22px;border-radius:14px;background:#171a21;border:1px solid #262a33;color:inherit;text-decoration:none;transition:.15s;position:relative}
@@ -9,9 +10,28 @@ a.c:hover{border-color:#3b82f6;transform:translateY(-2px)}a.c b{font-size:19px;d
 a.c .ago{display:block;margin-top:10px;font-size:12px;color:#6b7280}a.c .ago.fresh{color:#59a14f}a.c .ago.stale{color:#d4a017}a.c .ago.old{color:#d23c3c}
 #recentWrap{margin-bottom:8px}#recentWrap h2{color:#93c5fd;margin-top:8px}
 #olderWrap{opacity:.85}#olderWrap h2{color:#9a6b6b}
+#searchBar{position:relative;margin:16px 0 8px}
+#q{width:100%;box-sizing:border-box;font-size:16px;padding:12px 92px 12px 16px;border-radius:12px;border:1px solid #262a33;background:#171a21;color:#e6e8ee;outline:none;font-family:inherit}
+#q::placeholder{color:#6b7280}
+#q:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+#qHint{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:6px;pointer-events:none;color:#6b7280;font-size:12px}
+#qHint kbd{display:inline-block;border:1px solid #333;background:#1a1d24;color:#9aa3b2;border-radius:6px;padding:2px 7px;font:500 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
+#qClear{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:none;background:#262a33;color:#9aa3b2;border:0;padding:5px 10px;font-size:16px;line-height:1;border-radius:8px;cursor:pointer;font-family:inherit}
+#qClear:hover{background:#33384a;color:#fff}
+#searchBar.is-on #qHint{display:none}
+#searchBar.is-on #qClear{display:block}
+#searchStatus{color:#6b7280;font-size:13px;margin:0 0 8px}
+#searchEmpty{display:none;padding:28px 22px;border-radius:14px;background:#171a21;border:1px solid #262a33;color:#9aa3b2;margin-top:12px}
+#searchEmpty b{display:block;color:#e6e8ee;font-size:17px;margin-bottom:6px}
+#searchEmpty.is-shown{display:block}
+.sec-off,.card-off{display:none!important}
 </style></head><body>
 <div id="gate"><h1>Boreal Hub</h1><input id="pw" type="password" inputmode="numeric" placeholder="Password" autofocus><button onclick="go()">Unlock</button><div id="err"></div></div>
-<div id="app"><h1>Boreal Hub</h1><div id="recentWrap"></div><div id="grp"></div><div id="olderWrap"></div></div>
+<div id="app"><h1>Boreal Hub</h1>
+<div id="searchBar"><input id="q" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search trackers…" aria-label="Search trackers"><span id="qHint"><kbd>/</kbd></span><button id="qClear" type="button" aria-label="Clear search">×</button></div>
+<div id="searchStatus" hidden></div>
+<div id="searchEmpty"><b>No matching trackers</b>Try a different name, category, or keyword.</div>
+<div id="recentWrap"></div><div id="grp"></div><div id="olderWrap"></div></div>
 <script>
 const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const LS='hub_last_opened_v1';
@@ -32,9 +52,11 @@ function fmtAgo(ts){
 }
 function card(i,map){
   const a=fmtAgo(map[i.u]);
-  return `<a class="c" href="${esc(i.u)}" data-u="${esc(i.u)}"><b>${esc(i.n)}</b><span>${esc(i.d)}</span><span class="ago ${a.cls}">${esc(a.t)}</span></a>`;
+  const slug=(i.u||'').replace(/^https?:\/\/[^/]+/i,'').replace(/[/#?]/g,' ');
+  const q=[i.n,i.d,i.g,i.u,slug].filter(Boolean).join(' ').toLowerCase();
+  return `<a class="c" href="${esc(i.u)}" data-u="${esc(i.u)}" data-q="${esc(q)}"><b>${esc(i.n)}</b><span>${esc(i.d)}</span><span class="ago ${a.cls}">${esc(a.t)}</span></a>`;
 }
-function allItems(d){const out=[];(d.groups||[]).forEach(g=>(g.items||[]).forEach(i=>out.push(i)));return out}
+function allItems(d){const out=[];(d.groups||[]).forEach(g=>(g.items||[]).forEach(i=>out.push({n:i.n,u:i.u,d:i.d,g:g.name})));return out}
 function render(d){
   document.getElementById('gate').style.display='none';
   document.getElementById('app').style.display='block';
@@ -51,7 +73,7 @@ function render(d){
   document.getElementById('grp').innerHTML=d.groups.map(g=>{
     const keep=(g.items||[]).filter(i=>!olderUrls.has(i.u));
     if(!keep.length) return '';
-    return `<h2>${esc(g.name)}</h2><div class="g">${keep.map(i=>card(i,map)).join('')}</div>`;
+    return `<h2>${esc(g.name)}</h2><div class="g">${keep.map(i=>card({n:i.n,u:i.u,d:i.d,g:g.name},map)).join('')}</div>`;
   }).join('');
   document.getElementById('olderWrap').innerHTML=older.length
     ?`<h2>Older <span class="hint">not opened in ${OLD_DAYS}+ days · candidates to drop</span></h2><div class="g">${older.map(i=>card(i,map)).join('')}</div>`
@@ -61,7 +83,67 @@ function render(d){
     if(!a) return;
     const m=loadMap();m[a.dataset.u]=Date.now();saveMap(m);
   };
+  applyFilter();
 }
+function applyFilter(){
+  const bar=document.getElementById('searchBar');
+  const qEl=document.getElementById('q');
+  if(!bar||!qEl) return;
+  const raw=qEl.value;
+  const words=raw.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const on=words.length>0;
+  bar.classList.toggle('is-on', raw.length>0);
+  const matched=new Set();
+  document.querySelectorAll('#app a.c[data-u]').forEach(el=>{
+    const hay=(el.getAttribute('data-q')||'').toLowerCase();
+    const ok=!on||words.every(w=>hay.includes(w));
+    el.classList.toggle('card-off', !ok);
+    if(ok) matched.add(el.dataset.u);
+  });
+  document.querySelectorAll('#app .c:not(a)').forEach(el=>el.classList.toggle('card-off', on));
+  document.querySelectorAll('#recentWrap, #grp, #olderWrap').forEach(root=>{
+    root.querySelectorAll(':scope > h2').forEach(h=>{
+      const g=h.nextElementSibling;
+      if(!g||!g.classList.contains('g')) return;
+      const any=[...g.querySelectorAll('a.c[data-u]')].some(c=>!c.classList.contains('card-off'));
+      const hide=on&&!any;
+      h.classList.toggle('sec-off', hide);
+      g.classList.toggle('sec-off', hide);
+    });
+    const any=[...root.querySelectorAll('a.c[data-u]')].some(c=>!c.classList.contains('card-off'));
+    root.classList.toggle('sec-off', on&&!any);
+  });
+  const status=document.getElementById('searchStatus');
+  const empty=document.getElementById('searchEmpty');
+  if(!on){
+    status.hidden=true;status.textContent='';
+    empty.classList.remove('is-shown');
+  }else if(!matched.size){
+    status.hidden=true;status.textContent='';
+    empty.classList.add('is-shown');
+  }else{
+    status.hidden=false;
+    status.textContent=matched.size+(matched.size===1?' match':' matches');
+    empty.classList.remove('is-shown');
+  }
+}
+document.getElementById('q').addEventListener('input',applyFilter);
+document.getElementById('qClear').addEventListener('click',()=>{
+  const q=document.getElementById('q');q.value='';applyFilter();q.focus();
+});
+document.addEventListener('keydown',e=>{
+  const q=document.getElementById('q');
+  const appOn=document.getElementById('app').style.display==='block';
+  if(e.key==='Escape'&&appOn){
+    if(q.value){e.preventDefault();q.value='';applyFilter();q.focus();}
+    else if(document.activeElement===q) q.blur();
+    return;
+  }
+  const inField=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable;
+  if(inField||!appOn) return;
+  if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();q.focus();q.select();return;}
+  if((e.key==='k'||e.key==='K')&&(e.metaKey||e.ctrlKey)&&!e.altKey){e.preventDefault();q.focus();q.select();}
+});
 async function go(){try{const j=await (await fetch('data.enc.json',{cache:'no-store'})).json();const pw=document.getElementById('pw').value;
 const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
 const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b(j.salt),iterations:j.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
