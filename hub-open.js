@@ -15,7 +15,6 @@
     var seg = p.split('/').filter(Boolean)[0];
     if (!seg || /\.html?$/i.test(seg)) return null; /* the hub itself */
     seg = seg.toLowerCase();
-    if (seg === 'slabyard-demo') seg = 'card-tradz';
     if (!/^[a-z0-9-]+$/.test(seg)) return null;
     return B + seg + '/';
   }
