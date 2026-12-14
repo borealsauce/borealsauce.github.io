@@ -32,6 +32,51 @@ a.c .ago{display:block;margin-top:10px;font-size:12px;color:#6b7280}a.c .ago.fre
 <div id="searchStatus" hidden></div>
 <div id="searchEmpty"><b>No matching trackers</b>Try a different name, category, or keyword.</div>
 <div id="recentWrap"></div><div id="grp"></div><div id="olderWrap"></div></div>
+<!--HUBSYNC-START--><script>
+/* Boreal Hub cross-device "last opened" sync. Trackers record opens in Supabase table hub_last_opened
+   (see hub-open.js on each tracker). Before the hub renders, merge the newest time per tracker from
+   Supabase and this browser's localStorage; push any local time that is newer than Supabase.
+   If Supabase is unreachable or slow (>4s), render from localStorage as before. */
+(function(){
+  var SB='https://jmjlclckrljimxsccilj.supabase.co/rest/v1/hub_last_opened';
+  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImptamxjbGNrcmxqaW14c2NjaWxqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1ODUxMDAsImV4cCI6MjExMDE2MTEwMH0.0AjgeZwspHVIFxh3GuBA_R2G2x79KqyXUeczZaBl0Yo';
+  var H={'apikey':KEY,'Authorization':'Bearer '+KEY};
+  window.hubPushOpen=function(u,ts){
+    try{ if(!/^https:\/\/borealsauce\.github\.io\/[a-z0-9-]+\/$/.test(u)) return;
+      fetch(SB+'?on_conflict=url',{method:'POST',keepalive:true,cache:'no-store',
+        headers:Object.assign({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},H),
+        body:JSON.stringify({url:u,last_opened:new Date(ts).toISOString()})}).catch(function(){});
+    }catch(e){}
+  };
+  window.hubSyncOpens=function(){
+    var local={}; try{ local=JSON.parse(localStorage.getItem('hub_last_opened_v1')||'{}')||{}; }catch(e){ local={}; }
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null;
+    var timer=setTimeout(function(){ try{ctl&&ctl.abort();}catch(e){} },4000);
+    return fetch(SB+'?select=url,last_opened',{cache:'no-store',headers:H,signal:ctl?ctl.signal:undefined}).then(function(r){
+      if(!r.ok) throw new Error('sb '+r.status);
+      return r.json();
+    }).then(function(rows){
+      clearTimeout(timer);
+      var remote={};
+      (rows||[]).forEach(function(x){ var t=Date.parse(x.last_opened); if(x.url&&isFinite(t)) remote[x.url]=t; });
+      var merged={}, changed=false;
+      Object.keys(local).forEach(function(u){ merged[u]=local[u]; });
+      Object.keys(remote).forEach(function(u){ if(!(merged[u]>=remote[u])){ merged[u]=remote[u]; changed=true; } });
+      if(changed){ try{ localStorage.setItem('hub_last_opened_v1',JSON.stringify(merged)); }catch(e){} }
+      Object.keys(local).forEach(function(u){ var t=+local[u]; if(t>0 && !(remote[u]>=t)) window.hubPushOpen(u,t); });
+      return merged;
+    }).catch(function(){ clearTimeout(timer); return local; });
+  };
+})();
+</script><!--HUBSYNC-END-->
+<!--HUBREFRESH-START--><script>
+/* Re-merge open times when the hub comes back from the back/forward cache or the tab becomes visible again. */
+(function(){
+  function again(){ if(window.__hubData && window.hubSyncOpens && document.getElementById('app').style.display==='block') window.hubSyncOpens().then(function(){ render(window.__hubData); },function(){}); }
+  window.addEventListener('pageshow',function(e){ if(e.persisted) again(); });
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') again(); });
+})();
+</script><!--HUBREFRESH-END-->
 <script>
 const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const LS='hub_last_opened_v1';
@@ -81,7 +126,7 @@ function render(d){
   document.getElementById('app').onclick=e=>{
     const a=e.target.closest('a.c[data-u]');
     if(!a) return;
-    const m=loadMap();m[a.dataset.u]=Date.now();saveMap(m);
+    const m=loadMap();m[a.dataset.u]=Date.now();saveMap(m);if(window.hubPushOpen)hubPushOpen(a.dataset.u,m[a.dataset.u]);
   };
   applyFilter();
 }
@@ -148,7 +193,7 @@ async function go(){try{const j=await (await fetch('data.enc.json',{cache:'no-st
 const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
 const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b(j.salt),iterations:j.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
 const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(j.iv)},k,b(j.ct))));
-sessionStorage.hubpw=pw;render(d)}catch(e){document.getElementById('err').textContent='Wrong password'}}
+sessionStorage.hubpw=pw;window.__hubData=d;if(window.hubSyncOpens){window.hubSyncOpens().then(function(){render(d)},function(){render(d)})}else render(d)}catch(e){document.getElementById('err').textContent='Wrong password'}}
 document.getElementById('pw').addEventListener('keydown',e=>e.key==='Enter'&&go());
 if(sessionStorage.hubpw){document.getElementById('pw').value=sessionStorage.hubpw;go()}
 </script><!--SORTABLE-START--><script>
@@ -528,4 +573,5 @@ if(sessionStorage.hubpw){document.getElementById('pw').value=sessionStorage.hubp
 })();
 
 </script><!--BOXDRAG-END-->
+<!--HUBOPEN-START--><script src="https://borealsauce.github.io/hub-open.js" defer></script><!--HUBOPEN-END-->
 </body></html>
